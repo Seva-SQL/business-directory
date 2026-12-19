@@ -1,0 +1,25 @@
+name: Unpack ZIP
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and push
+        run: |
+          unzip -o business-directory.zip -d extracted
+          # Если внутри архива есть подпапка business-directory, подними файлы в корень
+          if [ -d extracted/business-directory ]; then
+            mv extracted/business-directory/* extracted/
+          fi
+          rm -rf extracted/business-directory business-directory.zip
+          cp -r extracted/* .
+          rm -rf extracted
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Unpack Next.js project" || true
+          git push
