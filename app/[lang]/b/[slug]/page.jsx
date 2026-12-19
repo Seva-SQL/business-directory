@@ -1,10 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
-import LanguageSwitcher from '../../../../components/LanguageSwitcher';
+import { supabase } from '../../../../lib/supabase';
 import { buildBusinessViewModel, normalizeLang } from '../../../../lib/businessProfile';
 
 export const revalidate = 60;
+
+const LANGS = [
+  { code: 'ru', label: 'RU' },
+  { code: 'en', label: 'EN' },
+  { code: 'he', label: 'HE' }
+];
 
 const UI_LABELS = {
   ru: {
@@ -51,23 +56,9 @@ const UI_LABELS = {
   }
 };
 
-function getSupabaseServerClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!url || !key) {
-    throw new Error('Missing Supabase environment variables on Vercel.');
-  }
-
-  return createClient(url, key, {
-    auth: { persistSession: false }
-  });
-}
-
 export async function generateMetadata({ params }) {
   const resolvedParams = await params;
   const lang = normalizeLang(resolvedParams.lang);
-  const supabase = getSupabaseServerClient();
 
   const { data } = await supabase
     .from('businesses')
@@ -90,7 +81,6 @@ export default async function BusinessPage({ params }) {
   const resolvedParams = await params;
   const lang = normalizeLang(resolvedParams.lang);
   const t = UI_LABELS[lang];
-  const supabase = getSupabaseServerClient();
 
   const { data, error } = await supabase
     .from('businesses')
@@ -145,7 +135,25 @@ export default async function BusinessPage({ params }) {
         }}
       >
         <Link href={`/${vm.lang}`}>← {t.back}</Link>
-        <LanguageSwitcher currentLang={vm.lang} />
+
+        <nav aria-label="Language switcher" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          {LANGS.map(({ code, label }) => {
+            const active = code === vm.lang;
+            return (
+              <Link
+                key={code}
+                href={`/${code}/b/${vm.slug}`}
+                hrefLang={code}
+                style={{
+                  fontWeight: active ? 700 : 400,
+                  textDecoration: active ? 'none' : 'underline'
+                }}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
       </header>
 
       <article>
