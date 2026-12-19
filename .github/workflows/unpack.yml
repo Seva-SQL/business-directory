@@ -1,30 +1,29 @@
-name: Unpack ZIP
+name: Fix Root Layout
 on:
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  unpack:
+  fix-layout:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Extract and push
+      - name: Move Next.js app to root
         run: |
           set -e
-          unzip -o business-directory.zip -d extracted
-          PKG_PATH=$(find extracted -name "package.json" -type f | head -n 1)
-          if [ -z "$PKG_PATH" ]; then
-            echo "package.json not found in zip"
+          APP_PAGE=$(find business-directory -path "*/app/page.jsx" -type f | head -n 1)
+          if [ -z "$APP_PAGE" ]; then
+            echo "app/page.jsx not found"
             exit 1
           fi
-          SRC=$(dirname "$PKG_PATH")
-          rm -rf app lib next.config.mjs package.json business-directory.zip
+          SRC=$(dirname "$(dirname "$APP_PAGE")")
+          rm -rf app lib next.config.mjs package.json
           cp -r "$SRC"/. .
-          rm -rf extracted
+          rm -rf business-directory
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Unpack Next.js project"
+            git commit -m "Move Next.js project to repository root"
             git push
           fi
