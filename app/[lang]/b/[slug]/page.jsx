@@ -9,6 +9,7 @@ const SUPPORTED_LANGS = ['ru', 'en', 'he'];
 const LABELS = {
   ru: {
     back: '← Все компании',
+    description: 'Описание',
     address: 'Адрес',
     phone: 'Телефон',
     website: 'Сайт',
@@ -17,6 +18,7 @@ const LABELS = {
   },
   en: {
     back: '← All businesses',
+    description: 'About',
     address: 'Address',
     phone: 'Phone',
     website: 'Website',
@@ -25,6 +27,7 @@ const LABELS = {
   },
   he: {
     back: 'כל העסקים ←',
+    description: 'תיאור',
     address: 'כתובת',
     phone: 'טלפון',
     website: 'אתר',
@@ -39,7 +42,11 @@ export async function generateMetadata({ params }) {
   if (!biz) return {};
   const p = biz.profile || {};
   const title = p.names?.[lang] || biz.canonical_name || biz.slug;
-  const description = p.descriptions?.[lang] || `${title} - ${biz.city || ''}`.trim();
+  const description =
+    p.descriptions?.[lang] ||
+    p.descriptions?.en ||
+    biz.short_description ||
+    `${title} - ${biz.city || ''}`.trim();
   return { title, description };
 }
 
@@ -53,7 +60,13 @@ export default async function BusinessPage({ params }) {
   const t = LABELS[lang] || LABELS.en;
   const p = biz.profile || {};
   const name = p.names?.[lang] || biz.canonical_name || biz.slug;
-  const description = p.descriptions?.[lang] || '';
+  const description =
+    p.descriptions?.[lang] ||
+    p.descriptions?.en ||
+    p.description?.[lang] ||
+    biz.short_description ||
+    biz.description ||
+    '';
   const street = p.address?.street?.[lang] || p.address?.street?.en || '';
   const city = p.address?.city?.[lang] || biz.city || '';
   const fullAddress = [street, p.address?.house_number, city].filter(Boolean).join(', ');
@@ -98,8 +111,17 @@ export default async function BusinessPage({ params }) {
         ))}
       </nav>
       <h1>{name}</h1>
-      {description && <p style={{ fontSize: '18px' }}>{description}</p>}
+      {description && (
+        <p style={{ fontSize: '18px', color: '#374151', marginTop: '8px' }}>
+          {description}
+        </p>
+      )}
       <section style={{ marginTop: '24px', padding: '16px', background: '#f9fafb', borderRadius: '8px' }}>
+        {description && (
+          <p>
+            <strong>{t.description}:</strong> {description}
+          </p>
+        )}
         {fullAddress && (
           <p>
             <strong>{t.address}:</strong> {fullAddress}
