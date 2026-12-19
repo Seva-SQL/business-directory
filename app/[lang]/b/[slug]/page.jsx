@@ -1,166 +1,251 @@
-import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { getBusinessBySlug } from '../../../../lib/supabase';
+import { notFound } from 'next/navigation';
+import { createClient } from '@supabase/supabase-js';
+import LanguageSwitcher from '../../../../components/LanguageSwitcher';
+import { buildBusinessViewModel, normalizeLang } from '../../../../lib/businessProfile';
 
 export const revalidate = 60;
 
-const SUPPORTED_LANGS = ['ru', 'en', 'he'];
-
-const LABELS = {
+const UI_LABELS = {
   ru: {
-    back: '← Все компании',
-    description: 'Описание',
+    back: 'Все компании',
+    type: 'Тип (Schema.org)',
+    group: 'Группа',
     address: 'Адрес',
     phone: 'Телефон',
     website: 'Сайт',
     hours: 'Часы работы',
+    description: 'Описание',
+    attributes: 'Дополнительные параметры',
+    links: 'Ссылки и профили',
     faq: 'Частые вопросы',
+    status: 'Статус'
   },
   en: {
-    back: '← All businesses',
-    description: 'About',
+    back: 'All businesses',
+    type: 'Type (Schema.org)',
+    group: 'Category group',
     address: 'Address',
     phone: 'Phone',
     website: 'Website',
-    hours: 'Hours',
+    hours: 'Opening hours',
+    description: 'Description',
+    attributes: 'Attributes',
+    links: 'Links & profiles',
     faq: 'FAQ',
+    status: 'Status'
   },
   he: {
-    back: 'כל העסקים ←',
-    description: 'תיאור',
+    back: 'כל העסקים',
+    type: 'סוג (Schema.org)',
+    group: 'קבוצה',
     address: 'כתובת',
     phone: 'טלפון',
     website: 'אתר',
-    hours: 'שעות פתיחה',
+    hours: 'שעות פעילות',
+    description: 'תיאור',
+    attributes: 'פרטים נוספים',
+    links: 'קישורים ופרופילים',
     faq: 'שאלות נפוצות',
-  },
+    status: 'סטטוס'
+  }
 };
 
+function getSupabaseServerClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !key) {
+    throw new Error('Missing Supabase environment variables on Vercel.');
+  }
+
+  return createClient(url, key, {
+    auth: { persistSession: false }
+  });
+}
+
 export async function generateMetadata({ params }) {
-  const { lang, slug } = params;
-  const biz = await getBusinessBySlug(slug);
-  if (!biz) return {};
-  const p = biz.profile || {};
-  const title = p.names?.[lang] || biz.canonical_name || biz.slug;
-  const description =
-    p.descriptions?.[lang] ||
-    p.descriptions?.en ||
-    biz.short_description ||
-    `${title} - ${biz.city || ''}`.trim();
-  return { title, description };
+  const resolvedParams = await params;
+  const lang = normalizeLang(resolvedParams.lang);
+  const supabase = getSupabaseServerClient();
+
+  const { data } = await supabase
+    .from('businesses')
+    .select('slug, canonical_name, entity_type, category_group, city, profile')
+    .eq('slug', resolvedParams.slug)
+    .maybeSingle();
+
+  if (!data) {
+    return { title: 'Not Found' };
+  }
+
+  const vm = buildBusinessViewModel(data, lang);
+  return {
+    title: `${vm.title} — ${vm.typeLabel}`,
+    description: vm.description || `${vm.title} (${vm.fullAddress})`
+  };
 }
 
 export default async function BusinessPage({ params }) {
-  const { lang, slug } = params;
-  if (!SUPPORTED_LANGS.includes(lang)) notFound();
+  const resolvedParams = await params;
+  const lang = normalizeLang(resolvedParams.lang);
+  const t = UI_LABELS[lang];
+  const supabase = getSupabaseServerClient();
 
-  const biz = await getBusinessBySlug(slug);
-  if (!biz) notFound();
+  const { data, error } = await supabase
+    .from('businesses')
+    .select('*')
+    .eq('slug', resolvedParams.slug)
+    .maybeSingle();
 
-  const t = LABELS[lang] || LABELS.en;
-  const p = biz.profile || {};
-  const name = p.names?.[lang] || biz.canonical_name || biz.slug;
-  const description =
-    p.descriptions?.[lang] ||
-    p.descriptions?.en ||
-    p.description?.[lang] ||
-    biz.short_description ||
-    biz.description ||
-    '';
-  const street = p.address?.street?.[lang] || p.address?.street?.en || '';
-  const city = p.address?.city?.[lang] || biz.city || '';
-  const fullAddress = [street, p.address?.house_number, city].filter(Boolean).join(', ');
-  const isRtl = lang === 'he';
+  if (error || !data) {
+    notFound();
+  }
+
+  const vm = buildBusinessViewModel(data, lang);
+  const attributeEntries = Object.entries(vm.attributes).filter(
+    ([, val]) => val !== null && val !== undefined && String(val).trim() !== ''
+  );
 
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': biz.entity_type || 'LocalBusiness',
-    name,
-    description: description || undefined,
-    telephone: biz.phone || undefined,
-    url: biz.website || undefined,
-    openingHours: p.opening_hours || undefined,
-    address: fullAddress
+    '@type': vm.entityType || 'LocalBusiness',
+    name: vm.title,
+    description: vm.description || undefined,
+    telephone: vm.phone || undefined,
+    url: vm.website || undefined,
+    sameAs: vm.sameAs.length > 0 ? vm.sameAs : undefined,
+    address: vm.fullAddress
       ? {
           '@type': 'PostalAddress',
-          streetAddress: [street, p.address?.house_number].filter(Boolean).join(' '),
-          addressLocality: city || undefined,
-          addressCountry: p.address?.country || 'IL',
+          streetAddress: vm.fullAddress,
+          addressCountry: 'IL'
         }
-      : undefined,
-    sameAs: Array.isArray(p.sameAs) && p.sameAs.length ? p.sameAs : undefined,
+      : undefined
   };
 
   return (
-    <article dir={isRtl ? 'rtl' : 'ltr'}>
+    <main
+      dir={vm.isRtl ? 'rtl' : 'ltr'}
+      lang={vm.lang}
+      style={{ maxWidth: '820px', margin: '0 auto', padding: '32px 20px' }}
+    >
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <nav style={{ marginBottom: '20px', display: 'flex', gap: '12px', fontSize: '14px' }}>
-        <Link href="/">{t.back}</Link>
-        <span>|</span>
-        {SUPPORTED_LANGS.map((l) => (
-          <Link
-            key={l}
-            href={`/${l}/b/${slug}`}
-            style={{ fontWeight: l === lang ? 'bold' : 'normal', textDecoration: l === lang ? 'none' : 'underline' }}
-          >
-            {l.toUpperCase()}
-          </Link>
-        ))}
-      </nav>
-      <h1>{name}</h1>
-      {description && (
-        <p style={{ fontSize: '18px', color: '#374151', marginTop: '8px' }}>
-          {description}
+
+      <header
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '16px',
+          marginBottom: '24px'
+        }}
+      >
+        <Link href={`/${vm.lang}`}>← {t.back}</Link>
+        <LanguageSwitcher currentLang={vm.lang} />
+      </header>
+
+      <article>
+        <h1 style={{ margin: '0 0 8px' }}>{vm.title}</h1>
+        <p style={{ margin: '0 0 20px', opacity: 0.8 }}>
+          <strong>{t.type}:</strong> {vm.typeLabel} ({vm.entityType})
+          {vm.categoryGroup ? ` · ${t.group}: ${vm.categoryGroup}` : ''}
         </p>
-      )}
-      <section style={{ marginTop: '24px', padding: '16px', background: '#f9fafb', borderRadius: '8px' }}>
-        {description && (
-          <p>
-            <strong>{t.description}:</strong> {description}
-          </p>
+
+        {vm.description && (
+          <section style={{ marginBottom: '24px' }}>
+            <h2>{t.description}</h2>
+            <p>{vm.description}</p>
+          </section>
         )}
-        {fullAddress && (
-          <p>
-            <strong>{t.address}:</strong> {fullAddress}
-          </p>
-        )}
-        {biz.phone && (
-          <p>
-            <strong>{t.phone}:</strong> <a href={`tel:${biz.phone}`}>{biz.phone}</a>
-          </p>
-        )}
-        {biz.website && (
-          <p>
-            <strong>{t.website}:</strong>{' '}
-            <a href={biz.website} target="_blank" rel="noopener noreferrer">
-              {biz.website}
-            </a>
-          </p>
-        )}
-        {p.opening_hours && (
-          <p>
-            <strong>{t.hours}:</strong> {p.opening_hours}
-          </p>
-        )}
-      </section>
-      {Array.isArray(p.faq) && p.faq.length > 0 && (
-        <section style={{ marginTop: '24px' }}>
-          <h2>{t.faq}</h2>
-          {p.faq.map((item, idx) => {
-            const q = typeof item.q === 'object' ? item.q[lang] || item.q.en : item.q || item.question;
-            const a = typeof item.a === 'object' ? item.a[lang] || item.a.en : item.a || item.answer;
-            return (
-              <div key={idx} style={{ marginBottom: '12px' }}>
-                <strong>{q}</strong>
-                <p style={{ margin: '4px 0 0' }}>{a}</p>
-              </div>
-            );
-          })}
+
+        <section
+          style={{
+            background: '#f6f7f9',
+            borderRadius: '12px',
+            padding: '20px',
+            marginBottom: '24px'
+          }}
+        >
+          <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '10px 18px', margin: 0 }}>
+            {vm.fullAddress && (
+              <>
+                <dt><strong>{t.address}:</strong></dt>
+                <dd style={{ margin: 0 }}>{vm.fullAddress}</dd>
+              </>
+            )}
+            {vm.phone && (
+              <>
+                <dt><strong>{t.phone}:</strong></dt>
+                <dd style={{ margin: 0 }}>
+                  <a href={`tel:${vm.phone}`}>{vm.phone}</a>
+                </dd>
+              </>
+            )}
+            {vm.website && (
+              <>
+                <dt><strong>{t.website}:</strong></dt>
+                <dd style={{ margin: 0 }}>
+                  <a href={vm.website} target="_blank" rel="noopener noreferrer">
+                    {vm.website}
+                  </a>
+                </dd>
+              </>
+            )}
+            {vm.openingHours && (
+              <>
+                <dt><strong>{t.hours}:</strong></dt>
+                <dd style={{ margin: 0 }}>{vm.openingHours}</dd>
+              </>
+            )}
+            <dt><strong>{t.status}:</strong></dt>
+            <dd style={{ margin: 0 }}>{vm.status}</dd>
+          </dl>
         </section>
-      )}
-    </article>
+
+        {attributeEntries.length > 0 && (
+          <section style={{ marginBottom: '24px' }}>
+            <h2>{t.attributes}</h2>
+            <ul>
+              {attributeEntries.map(([key, value]) => (
+                <li key={key}>
+                  <strong>{key}:</strong> {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {vm.sameAs.length > 0 && (
+          <section style={{ marginBottom: '24px' }}>
+            <h2>{t.links}</h2>
+            <ul>
+              {vm.sameAs.map((url) => (
+                <li key={url}>
+                  <a href={url} target="_blank" rel="noopener noreferrer">
+                    {url}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {vm.faq.length > 0 && (
+          <section>
+            <h2>{t.faq}</h2>
+            {vm.faq.map((entry, idx) => (
+              <details key={`${idx}-${entry.question}`} style={{ marginBottom: '12px' }}>
+                <summary><strong>{entry.question}</strong></summary>
+                <p style={{ marginTop: '8px' }}>{entry.answer}</p>
+              </details>
+            ))}
+          </section>
+        )}
+      </article>
+    </main>
   );
 }
