@@ -1,4 +1,27 @@
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://business-directory-xi-drab.vercel.app';
+
 export default function robots() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://business-directory.vercel.app';
-  return { rules: [{ userAgent: ['*', 'GPTBot', 'OAI-SearchBot', 'PerplexityBot', 'ClaudeBot', 'Google-Extended'], allow: '/' }], sitemap: `${baseUrl}/sitemap.xml` };
+  return {
+    rules: [
+      {
+        userAgent: '*',
+        allow: '/',
+        disallow: ['/api/']
+      },
+      {
+        userAgent: [
+          'OAI-SearchBot',
+          'GPTBot',
+          'ChatGPT-User',
+          'PerplexityBot',
+          'Google-Extended',
+          'ClaudeBot',
+          'Applebot-Extended'
+        ],
+        allow: '/'
+      }
+    ],
+    sitemap: `${BASE_URL}/sitemap.xml`,
+    host: BASE_URL
+  };
 }
