@@ -1,24 +1,30 @@
-import { createClient } from '@supabase/supabase-js';
+import { getAllBusinesses } from '../../lib/supabase';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const baseUrl =
+    process.env.NEXT_PUBLIC_SITE_URL || 'https://business-directory-xi-drab.vercel.app';
+  const businesses = await getAllBusinesses();
 
-  if (!url || !key) {
-    return new Response(
-      JSON.stringify({ ok: false, reason: 'Missing env', hasUrl: Boolean(url), hasKey: Boolean(key) }, null, 2),
-      { headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+  const lines = [
+    '# Business Directory',
+    '> Structured local business listings (RU / EN / HE).',
+    '',
+    '## Listings',
+  ];
+
+  for (const b of businesses) {
+    lines.push(
+      `- [${b.canonical_name}](${baseUrl}/en/b/${b.slug}) | [RU](${baseUrl}/ru/b/${b.slug}) | [HE](${baseUrl}/he/b/${b.slug})`
     );
   }
 
-  const supabase = createClient(url, key);
-  const { data, error } = await supabase.from('businesses').select('slug, canonical_name');
-
-  return new Response(
-    JSON.stringify({ ok: !error, count: data?.length ?? 0, error, data }, null, 2),
-    { headers: { 'Content-Type': 'application/json; charset=utf-8' } }
-  );
+  return new Response(lines.join('\n') + '\n', {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+    },
+  });
 }
