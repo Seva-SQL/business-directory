@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { supabase } from '../../../../lib/supabase';
+import { getBusinessBySlug } from '../../../../lib/supabase';
 import { buildBusinessViewModel, normalizeLang } from '../../../../lib/businessProfile';
 
 export const revalidate = 60;
@@ -59,12 +59,7 @@ const UI_LABELS = {
 export async function generateMetadata({ params }) {
   const resolvedParams = await params;
   const lang = normalizeLang(resolvedParams.lang);
-
-  const { data } = await supabase
-    .from('businesses')
-    .select('slug, canonical_name, entity_type, category_group, city, profile')
-    .eq('slug', resolvedParams.slug)
-    .maybeSingle();
+  const data = await getBusinessBySlug(resolvedParams.slug);
 
   if (!data) {
     return { title: 'Not Found' };
@@ -81,14 +76,9 @@ export default async function BusinessPage({ params }) {
   const resolvedParams = await params;
   const lang = normalizeLang(resolvedParams.lang);
   const t = UI_LABELS[lang];
+  const data = await getBusinessBySlug(resolvedParams.slug);
 
-  const { data, error } = await supabase
-    .from('businesses')
-    .select('*')
-    .eq('slug', resolvedParams.slug)
-    .maybeSingle();
-
-  if (error || !data) {
+  if (!data) {
     notFound();
   }
 
