@@ -24,7 +24,6 @@ const UI_LABELS = {
     attributes: 'Дополнительные параметры',
     links: 'Ссылки и упоминания',
     faq: 'Частые вопросы',
-    status: 'Статус',
     updated: 'Обновлено'
   },
   en: {
@@ -39,7 +38,6 @@ const UI_LABELS = {
     attributes: 'Attributes',
     links: 'Links & mentions',
     faq: 'FAQ',
-    status: 'Status',
     updated: 'Updated'
   },
   he: {
@@ -54,7 +52,6 @@ const UI_LABELS = {
     attributes: 'פרטים נוספים',
     links: 'קישורים ואזכורים',
     faq: 'שאלות נפוצות',
-    status: 'סטטוס',
     updated: 'עודכן'
   }
 };
@@ -69,9 +66,12 @@ export async function generateMetadata({ params }) {
   }
 
   const vm = buildBusinessViewModel(data, lang);
+  const isDraft = data?.status && data.status !== 'published';
+
   return {
     title: `${vm.title} — ${vm.typeLabel}`,
-    description: vm.description || `${vm.title} (${vm.fullAddress})`
+    description: vm.description || `${vm.title} (${vm.fullAddress})`,
+    robots: isDraft ? { index: false, follow: false } : undefined
   };
 }
 
@@ -231,8 +231,6 @@ export default async function BusinessPage({ params }) {
                 <dd style={{ margin: 0 }}>{vm.openingHours}</dd>
               </>
             )}
-            <dt><strong>{t.status}:</strong></dt>
-            <dd style={{ margin: 0 }}>{vm.status}</dd>
             {formattedDate && (
               <>
                 <dt><strong>{t.updated}:</strong></dt>
