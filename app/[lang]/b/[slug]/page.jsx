@@ -22,9 +22,10 @@ const UI_LABELS = {
     hours: 'Часы работы',
     description: 'Описание',
     attributes: 'Дополнительные параметры',
-    links: 'Ссылки и профили',
+    links: 'Ссылки и упоминания',
     faq: 'Частые вопросы',
-    status: 'Статус'
+    status: 'Статус',
+    updated: 'Обновлено'
   },
   en: {
     back: 'All businesses',
@@ -36,9 +37,10 @@ const UI_LABELS = {
     hours: 'Opening hours',
     description: 'Description',
     attributes: 'Attributes',
-    links: 'Links & profiles',
+    links: 'Links & mentions',
     faq: 'FAQ',
-    status: 'Status'
+    status: 'Status',
+    updated: 'Updated'
   },
   he: {
     back: 'כל העסקים',
@@ -50,9 +52,10 @@ const UI_LABELS = {
     hours: 'שעות פעילות',
     description: 'תיאור',
     attributes: 'פרטים נוספים',
-    links: 'קישורים ופרופילים',
+    links: 'קישורים ואזכורים',
     faq: 'שאלות נפוצות',
-    status: 'סטטוס'
+    status: 'סטטוס',
+    updated: 'עודכן'
   }
 };
 
@@ -95,6 +98,7 @@ export default async function BusinessPage({ params }) {
     telephone: vm.phone || undefined,
     url: vm.website || undefined,
     sameAs: vm.sameAs.length > 0 ? vm.sameAs : undefined,
+    openingHours: vm.openingHours || undefined,
     address: vm.fullAddress
       ? {
           '@type': 'PostalAddress',
@@ -103,6 +107,28 @@ export default async function BusinessPage({ params }) {
         }
       : undefined
   };
+
+  const faqJsonLd =
+    vm.faq.length > 0
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: vm.faq.map((entry) => ({
+            '@type': 'Question',
+            name: entry.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: entry.answer
+            }
+          }))
+        }
+      : null;
+
+  const formattedDate = vm.updatedAt
+    ? new Date(vm.updatedAt).toLocaleDateString(
+        lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-US'
+      )
+    : null;
 
   return (
     <main
@@ -114,6 +140,12 @@ export default async function BusinessPage({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      {faqJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        />
+      )}
 
       <header
         style={{
@@ -188,7 +220,7 @@ export default async function BusinessPage({ params }) {
                 <dt><strong>{t.website}:</strong></dt>
                 <dd style={{ margin: 0 }}>
                   <a href={vm.website} target="_blank" rel="noopener noreferrer">
-                    {vm.website}
+                    {vm.websiteLabel}
                   </a>
                 </dd>
               </>
@@ -201,6 +233,12 @@ export default async function BusinessPage({ params }) {
             )}
             <dt><strong>{t.status}:</strong></dt>
             <dd style={{ margin: 0 }}>{vm.status}</dd>
+            {formattedDate && (
+              <>
+                <dt><strong>{t.updated}:</strong></dt>
+                <dd style={{ margin: 0 }}>{formattedDate}</dd>
+              </>
+            )}
           </dl>
         </section>
 
@@ -217,12 +255,13 @@ export default async function BusinessPage({ params }) {
           </section>
         )}
 
-        {vm.sameAs.length > 0 && (
+        {vm.sameAsItems.length > 0 && (
           <section style={{ marginBottom: '24px' }}>
             <h2>{t.links}</h2>
-            <ul>
-              {vm.sameAs.map((url) => (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '8px' }}>
+              {vm.sameAsItems.map(({ url, label }) => (
                 <li key={url}>
+                  <strong>{label}:</strong>{' '}
                   <a href={url} target="_blank" rel="noopener noreferrer">
                     {url}
                   </a>
